@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.whisper-ptt" path="/org/gnome/shell/extensions/whisper-ptt/">
+    <key name="hotkey" type="s">
+      <default>'KEY_RIGHTALT'</default>
+      <summary>Push-to-talk hotkey</summary>
+      <description>Linux evdev key name to hold for voice dictation.</description>
+    </key>
+    <key name="model-size" type="s">
+      <default>'base.en'</default>
+      <summary>Whisper model size</summary>
+      <description>faster-whisper model identifier (e.g. tiny.en, base.en, small.en).</description>
+    </key>
+    <key name="language" type="s">
+      <default>'en'</default>
+      <summary>Transcription language</summary>
+      <description>ISO language code (e.g. en) or auto for automatic detection.</description>
+    </key>
+    <key name="auto-paste" type="b">
+      <default>true</default>
+      <summary>Auto-paste transcript on release</summary>
+      <description>Paste the transcribed text into the currently focused window after copying to clipboard.</description>
+    </key>
+    <key name="auto-submit" type="b">
+      <default>false</default>
+      <summary>Auto-press Enter after paste</summary>
+      <description>Send Enter key after pasting the transcript into the active window.</description>
+    </key>
+    <key name="show-osd" type="b">
+      <default>true</default>
+      <summary>Show floating status pill</summary>
+      <description>Display a compact non-intrusive pill overlay while listening or transcribing.</description>
+    </key>
+  </schema>
+</schemalist>
