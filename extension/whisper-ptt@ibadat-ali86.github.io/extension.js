@@ -19,8 +19,9 @@ import {
     languageShortLabel,
 } from './constants.js';
 
-const PASTE_DELAY_MS = 45;
-const SUBMIT_DELAY_MS = 75;
+const PASTE_DELAY_MS = 80;
+const KEY_STEP_MS = 15;
+const SUBMIT_DELAY_MS = 90;
 const OSD_HIDE_DELAY_MS = 1400;
 const OSD_BOTTOM_OFFSET_PX = 96;
 const OSD_ENTER_MS = 180;
@@ -644,13 +645,37 @@ export default class WhisperPttExtension extends Extension {
 
     _sendKeyCombo(keyvals) {
         const vkbd = this._ensureVirtualKeyboard();
-        const nowUs = GLib.get_monotonic_time();
+        if (keyvals.length === 0)
+            return;
 
-        for (const keyval of keyvals)
-            vkbd.notify_keyval(nowUs, keyval, Clutter.KeyState.PRESSED);
+        if (keyvals.length === 1) {
+            const t = GLib.get_monotonic_time();
+            vkbd.notify_keyval(t, keyvals[0], Clutter.KeyState.PRESSED);
+            this._scheduleTimeout(KEY_STEP_MS, () => {
+                vkbd.notify_keyval(GLib.get_monotonic_time(), keyvals[0], Clutter.KeyState.RELEASED);
+            });
+            return;
+        }
 
-        for (let i = keyvals.length - 1; i >= 0; i--)
-            vkbd.notify_keyval(nowUs + 1000, keyvals[i], Clutter.KeyState.RELEASED);
+        // Stagger modifier press -> main key press/release -> modifier release
+        // so XWayland/Electron apps (Antigravity, VS Code, Chrome) register Ctrl+V reliably.
+        const modifiers = keyvals.slice(0, -1);
+        const mainKey = keyvals[keyvals.length - 1];
+        const t0 = GLib.get_monotonic_time();
+        for (const mod of modifiers)
+            vkbd.notify_keyval(t0, mod, Clutter.KeyState.PRESSED);
+
+        this._scheduleTimeout(KEY_STEP_MS, () => {
+            vkbd.notify_keyval(GLib.get_monotonic_time(), mainKey, Clutter.KeyState.PRESSED);
+            this._scheduleTimeout(KEY_STEP_MS, () => {
+                vkbd.notify_keyval(GLib.get_monotonic_time(), mainKey, Clutter.KeyState.RELEASED);
+                this._scheduleTimeout(KEY_STEP_MS, () => {
+                    const tRel = GLib.get_monotonic_time();
+                    for (let i = modifiers.length - 1; i >= 0; i--)
+                        vkbd.notify_keyval(tRel, modifiers[i], Clutter.KeyState.RELEASED);
+                });
+            });
+        });
     }
 
     _scheduleTimeout(delayMs, callback) {

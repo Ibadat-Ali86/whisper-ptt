@@ -13,6 +13,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 DEFAULT_BEAM_SIZE = 1
+TRANSLATE_BEAM_SIZE = 2
 VAD_MIN_SILENCE_MS = 300
 TRANSLATE_INITIAL_PROMPT = "Clear, well-punctuated technical English prompt."
 
@@ -183,11 +184,12 @@ class WhisperTranscriber:
         multilingual: bool,
         initial_prompt: str | None,
     ) -> str:
+        beam = TRANSLATE_BEAM_SIZE if task == "translate" else DEFAULT_BEAM_SIZE
         segments, _info = model.transcribe(
             audio,
             language=language,
             task=task,
-            beam_size=DEFAULT_BEAM_SIZE,
+            beam_size=beam,
             multilingual=multilingual,
             initial_prompt=initial_prompt,
             vad_filter=True,
