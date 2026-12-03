@@ -140,19 +140,23 @@ export default class WhisperPttExtension extends Extension {
 
         this._buildSubmenus();
 
-        const autoPasteItem = new PopupMenu.PopupSwitchMenuItem(
+        this._autoPasteSwitch = new PopupMenu.PopupSwitchMenuItem(
             _('Auto-paste on release'),
             this._settings.get_boolean('auto-paste')
         );
-        this._settings.bind('auto-paste', autoPasteItem, 'active', Gio.SettingsBindFlags.DEFAULT);
-        this._indicator.menu.addMenuItem(autoPasteItem);
+        this._autoPasteSwitch.connect('toggled', (_item, state) => {
+            this._settings?.set_boolean('auto-paste', state);
+        });
+        this._indicator.menu.addMenuItem(this._autoPasteSwitch);
 
-        const autoSubmitItem = new PopupMenu.PopupSwitchMenuItem(
+        this._autoSubmitSwitch = new PopupMenu.PopupSwitchMenuItem(
             _('Auto-press Enter after paste'),
             this._settings.get_boolean('auto-submit')
         );
-        this._settings.bind('auto-submit', autoSubmitItem, 'active', Gio.SettingsBindFlags.DEFAULT);
-        this._indicator.menu.addMenuItem(autoSubmitItem);
+        this._autoSubmitSwitch.connect('toggled', (_item, state) => {
+            this._settings?.set_boolean('auto-submit', state);
+        });
+        this._indicator.menu.addMenuItem(this._autoSubmitSwitch);
 
         this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
@@ -199,6 +203,14 @@ export default class WhisperPttExtension extends Extension {
         const isTranslate = this._settings.get_string('task') === 'translate';
         if (this._translateSwitch && this._translateSwitch.state !== isTranslate)
             this._translateSwitch.setToggleState(isTranslate);
+
+        const autoPaste = this._settings.get_boolean('auto-paste');
+        if (this._autoPasteSwitch && this._autoPasteSwitch.state !== autoPaste)
+            this._autoPasteSwitch.setToggleState(autoPaste);
+
+        const autoSubmit = this._settings.get_boolean('auto-submit');
+        if (this._autoSubmitSwitch && this._autoSubmitSwitch.state !== autoSubmit)
+            this._autoSubmitSwitch.setToggleState(autoSubmit);
     }
 
     _buildOsdPill() {
