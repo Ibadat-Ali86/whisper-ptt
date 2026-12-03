@@ -22,6 +22,10 @@ import {
 const PASTE_DELAY_MS = 80;
 const KEY_STEP_MS = 15;
 const SUBMIT_DELAY_MS = 90;
+const KEYCODE_LEFTCTRL = 29;
+const KEYCODE_LEFTSHIFT = 42;
+const KEYCODE_V = 47;
+const KEYCODE_ENTER = 28;
 const OSD_HIDE_DELAY_MS = 1400;
 const OSD_BOTTOM_OFFSET_PX = 96;
 const OSD_ENTER_MS = 180;
@@ -597,7 +601,9 @@ export default class WhisperPttExtension extends Extension {
             return;
         }
 
-        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, cleaned);
+        const clipboard = St.Clipboard.get_default();
+        clipboard.set_text(St.ClipboardType.CLIPBOARD, cleaned);
+        clipboard.set_text(St.ClipboardType.PRIMARY, cleaned);
 
         if (!this._settings?.get_boolean('auto-paste')) {
             this._showTransientOsd('ready', _('✓ Copied to clipboard'));
@@ -608,7 +614,7 @@ export default class WhisperPttExtension extends Extension {
             this._sendPasteShortcut();
             if (this._settings?.get_boolean('auto-submit')) {
                 this._scheduleTimeout(SUBMIT_DELAY_MS, () => {
-                    this._sendKeyCombo([Clutter.KEY_Return]);
+                    this._sendKeyCombo([KEYCODE_ENTER]);
                     this._showTransientOsd('ready', _('✓ Submitted'));
                 });
             } else {
@@ -638,41 +644,40 @@ export default class WhisperPttExtension extends Extension {
 
     _sendPasteShortcut() {
         if (this._isTerminalFocused())
-            this._sendKeyCombo([Clutter.KEY_Control_L, Clutter.KEY_Shift_L, Clutter.KEY_V]);
+            this._sendKeyCombo([KEYCODE_LEFTCTRL, KEYCODE_LEFTSHIFT, KEYCODE_V]);
         else
-            this._sendKeyCombo([Clutter.KEY_Control_L, Clutter.KEY_v]);
+            this._sendKeyCombo([KEYCODE_LEFTCTRL, KEYCODE_V]);
     }
 
-    _sendKeyCombo(keyvals) {
+    _sendKeyCombo(keycodes) {
         const vkbd = this._ensureVirtualKeyboard();
-        if (keyvals.length === 0)
+        if (keycodes.length === 0)
             return;
 
-        if (keyvals.length === 1) {
-            const t = GLib.get_monotonic_time();
-            vkbd.notify_keyval(t, keyvals[0], Clutter.KeyState.PRESSED);
+        if (keycodes.length === 1) {
+            vkbd.notify_key(GLib.get_monotonic_time(), keycodes[0], Clutter.KeyState.PRESSED);
             this._scheduleTimeout(KEY_STEP_MS, () => {
-                vkbd.notify_keyval(GLib.get_monotonic_time(), keyvals[0], Clutter.KeyState.RELEASED);
+                vkbd.notify_key(GLib.get_monotonic_time(), keycodes[0], Clutter.KeyState.RELEASED);
             });
             return;
         }
 
-        // Stagger modifier press -> main key press/release -> modifier release
-        // so XWayland/Electron apps (Antigravity, VS Code, Chrome) register Ctrl+V reliably.
-        const modifiers = keyvals.slice(0, -1);
-        const mainKey = keyvals[keyvals.length - 1];
+        // Use notify_key (evdev hardware keycodes) instead of notify_keyval so Mutter
+        // updates XKB modifier state properly for Wayland and XWayland/Electron apps.
+        const modifiers = keycodes.slice(0, -1);
+        const mainKey = keycodes[keycodes.length - 1];
         const t0 = GLib.get_monotonic_time();
         for (const mod of modifiers)
-            vkbd.notify_keyval(t0, mod, Clutter.KeyState.PRESSED);
+            vkbd.notify_key(t0, mod, Clutter.KeyState.PRESSED);
 
         this._scheduleTimeout(KEY_STEP_MS, () => {
-            vkbd.notify_keyval(GLib.get_monotonic_time(), mainKey, Clutter.KeyState.PRESSED);
+            vkbd.notify_key(GLib.get_monotonic_time(), mainKey, Clutter.KeyState.PRESSED);
             this._scheduleTimeout(KEY_STEP_MS, () => {
-                vkbd.notify_keyval(GLib.get_monotonic_time(), mainKey, Clutter.KeyState.RELEASED);
+                vkbd.notify_key(GLib.get_monotonic_time(), mainKey, Clutter.KeyState.RELEASED);
                 this._scheduleTimeout(KEY_STEP_MS, () => {
                     const tRel = GLib.get_monotonic_time();
                     for (let i = modifiers.length - 1; i >= 0; i--)
-                        vkbd.notify_keyval(tRel, modifiers[i], Clutter.KeyState.RELEASED);
+                        vkbd.notify_key(tRel, modifiers[i], Clutter.KeyState.RELEASED);
                 });
             });
         });
