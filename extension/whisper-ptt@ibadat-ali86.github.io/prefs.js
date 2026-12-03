@@ -4,7 +4,7 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences, gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-import {HOTKEY_OPTIONS, LANGUAGE_OPTIONS, MODEL_OPTIONS} from './constants.js';
+import {HOTKEY_OPTIONS, LANGUAGE_OPTIONS, MODEL_OPTIONS, TASK_OPTIONS} from './constants.js';
 
 function createComboRow(title, subtitle, options, settings, key) {
     const labels = options.map(opt => opt.label);
@@ -37,7 +37,7 @@ function createComboRow(title, subtitle, options, settings, key) {
 export default class WhisperPttPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
-        window.set_default_size(520, 480);
+        window.set_default_size(540, 560);
 
         const page = new Adw.PreferencesPage({
             title: _('Whisper PTT'),
@@ -45,8 +45,8 @@ export default class WhisperPttPreferences extends ExtensionPreferences {
         });
 
         const hotkeyGroup = new Adw.PreferencesGroup({
-            title: _('Voice Trigger & Model'),
-            description: _('Hold the selected key to record. Release to transcribe and paste.'),
+            title: _('Voice Trigger & Translation'),
+            description: _('Hold the key to speak Urdu, Hindi, or English; release to translate & paste.'),
         });
 
         hotkeyGroup.add(createComboRow(
@@ -59,18 +59,26 @@ export default class WhisperPttPreferences extends ExtensionPreferences {
 
         hotkeyGroup.add(createComboRow(
             _('Faster-Whisper Model'),
-            _('Larger models improve accuracy at the cost of CPU time and RAM'),
+            _('Use small or medium for Urdu/Hindi translation; .en models are English-only'),
             MODEL_OPTIONS,
             settings,
             'model-size'
         ));
 
         hotkeyGroup.add(createComboRow(
-            _('Language'),
-            _('Fixing English reduces latency and prevents mis-detection'),
+            _('Spoken Language'),
+            _('Pick Urdu/Hindi for short phrases, or Auto-detect for mixed Hinglish/Urdu-English'),
             LANGUAGE_OPTIONS,
             settings,
             'language'
+        ));
+
+        hotkeyGroup.add(createComboRow(
+            _('Output Mode'),
+            _('Translate converts spoken Urdu/Hindi/etc. directly into English text'),
+            TASK_OPTIONS,
+            settings,
+            'task'
         ));
 
         const behaviorGroup = new Adw.PreferencesGroup({
@@ -92,8 +100,8 @@ export default class WhisperPttPreferences extends ExtensionPreferences {
         behaviorGroup.add(autoSubmitRow);
 
         const osdRow = new Adw.SwitchRow({
-            title: _('Show floating status pill'),
-            subtitle: _('Displays a compact Listening / Transcribing indicator on screen'),
+            title: _('Show floating animated pill'),
+            subtitle: _('Displays an animated Listening / Translating / Pasted indicator on screen'),
         });
         settings.bind('show-osd', osdRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         behaviorGroup.add(osdRow);

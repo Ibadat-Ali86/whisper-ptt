@@ -1,4 +1,4 @@
-"""Local CPU faster-whisper inference wrapper with lazy load and serialization."""
+"""Local CPU faster-whisper inference wrapper with lazy load and translation."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BEAM_SIZE = 1
 VAD_MIN_SILENCE_MS = 300
+TRANSLATE_INITIAL_PROMPT = "Clear, well-punctuated technical English prompt."
 
 
 class TranscriptionError(RuntimeError):
@@ -31,7 +32,10 @@ class _WhisperModelProtocol(Protocol):
         audio: np.ndarray,
         *,
         language: str | None = None,
+        task: str = "transcribe",
         beam_size: int = 5,
+        multilingual: bool = False,
+        initial_prompt: str | None = None,
         vad_filter: bool = False,
         vad_parameters: dict[str, int] | None = None,
         condition_on_previous_text: bool = True,
@@ -43,12 +47,14 @@ class WhisperTranscriber:
 
     def __init__(
         self,
-        model_size: str = "base.en",
-        language: str = "en",
+        model_size: str = "small",
+        language: str = "auto",
+        task: str = "translate",
         cpu_threads: int = 4,
     ) -> None:
         self._model_size = model_size
         self._language = language
+        self._task = task
         self._cpu_threads = cpu_threads
         self._model: _WhisperModelProtocol | None = None
         self._lock = asyncio.Lock()
@@ -60,15 +66,21 @@ class WhisperTranscriber:
 
     @property
     def language(self) -> str:
-        """Return currently configured language ('en' or 'auto')."""
+        """Return currently configured language ('en', 'ur', 'hi', or 'auto')."""
         return self._language
 
-    async def configure(self, model_size: str, language: str) -> bool:
-        """Update model size and language; return True if model reload is required."""
+    @property
+    def task(self) -> str:
+        """Return currently configured task ('transcribe' or 'translate')."""
+        return self._task
+
+    async def configure(self, model_size: str, language: str, task: str) -> bool:
+        """Update model size, language, and task; return True if model reload is required."""
         async with self._lock:
             reload_needed = model_size != self._model_size
             self._model_size = model_size
             self._language = language
+            self._task = task
             if reload_needed:
                 self._model = None
                 logger.info(
@@ -86,7 +98,7 @@ class WhisperTranscriber:
             await self._load_locked()
 
     async def transcribe(self, audio: np.ndarray) -> str:
-        """Transcribe 16 kHz float32 mono audio into cleaned text."""
+        """Transcribe or translate 16 kHz float32 mono audio into cleaned text."""
         if audio.size == 0:
             return ""
 
@@ -96,16 +108,35 @@ class WhisperTranscriber:
             model = self._model
             if model is None:
                 raise TranscriptionError("WhisperModel failed to initialize")
-            lang_arg = None if self._language == "auto" else self._language
+
+            is_english_only = self._model_size.endswith(".en")
+            lang_arg = (
+                "en"
+                if is_english_only
+                else (None if self._language == "auto" else self._language)
+            )
+            effective_task = "transcribe" if is_english_only else self._task
+            multilingual_seg = (not is_english_only) and (lang_arg is None)
+            prompt = TRANSLATE_INITIAL_PROMPT if effective_task == "translate" else None
+
             started = time.monotonic()
             try:
-                text = await asyncio.to_thread(self._run_inference_sync, model, audio, lang_arg)
+                text = await asyncio.to_thread(
+                    self._run_inference_sync,
+                    model,
+                    audio,
+                    lang_arg,
+                    effective_task,
+                    multilingual_seg,
+                    prompt,
+                )
             except Exception as exc:
                 raise TranscriptionError(f"Inference failed: {exc}") from exc
 
             elapsed = time.monotonic() - started
             logger.info(
-                "Transcription complete (elapsed=%.2fs, chars=%d)",
+                "Transcription complete (task=%s, elapsed=%.2fs, chars=%d)",
+                effective_task,
                 elapsed,
                 len(text),
                 extra={"operation": "transcribe"},
@@ -148,11 +179,17 @@ class WhisperTranscriber:
         model: _WhisperModelProtocol,
         audio: np.ndarray,
         language: str | None,
+        task: str,
+        multilingual: bool,
+        initial_prompt: str | None,
     ) -> str:
         segments, _info = model.transcribe(
             audio,
             language=language,
+            task=task,
             beam_size=DEFAULT_BEAM_SIZE,
+            multilingual=multilingual,
+            initial_prompt=initial_prompt,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": VAD_MIN_SILENCE_MS},
             condition_on_previous_text=False,

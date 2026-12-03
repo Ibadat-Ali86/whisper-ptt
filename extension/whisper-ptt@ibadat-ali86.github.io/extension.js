@@ -12,14 +12,26 @@ import {
     DBUS_IFACE,
     DBUS_NAME,
     DBUS_PATH,
+    LANGUAGE_OPTIONS,
+    MODEL_OPTIONS,
     TERMINAL_WM_CLASSES,
     hotkeyLabel,
+    languageShortLabel,
 } from './constants.js';
 
 const PASTE_DELAY_MS = 45;
 const SUBMIT_DELAY_MS = 75;
-const OSD_HIDE_DELAY_MS = 1600;
+const OSD_HIDE_DELAY_MS = 1400;
 const OSD_BOTTOM_OFFSET_PX = 96;
+const OSD_ENTER_MS = 180;
+const OSD_EXIT_MS = 220;
+const EQ_TICK_MS = 130;
+const EQ_BAR_PATTERNS = [
+    [5, 13, 8, 11],
+    [11, 7, 15, 6],
+    [7, 15, 10, 14],
+    [13, 9, 6, 12],
+];
 
 export default class WhisperPttExtension extends Extension {
     enable() {
@@ -29,6 +41,11 @@ export default class WhisperPttExtension extends Extension {
         this._timeouts = new Set();
         this._dbusSignals = [];
         this._virtualKeyboard = null;
+        this._eqTimerId = 0;
+        this._eqStep = 0;
+        this._osdHideId = 0;
+        this._languageItems = new Map();
+        this._modelItems = new Map();
 
         this._buildPanelIndicator();
         this._buildOsdPill();
@@ -37,6 +54,7 @@ export default class WhisperPttExtension extends Extension {
     }
 
     disable() {
+        this._stopListeningAnimation();
         this._clearTimeouts();
 
         if (this._nameWatcherId) {
@@ -54,6 +72,7 @@ export default class WhisperPttExtension extends Extension {
         }
 
         if (this._osd) {
+            this._osd.remove_all_transitions();
             Main.layoutManager.removeChrome(this._osd);
             this._osd.destroy();
             this._osd = null;
@@ -64,6 +83,8 @@ export default class WhisperPttExtension extends Extension {
             this._indicator = null;
         }
 
+        this._languageItems.clear();
+        this._modelItems.clear();
         this._virtualKeyboard = null;
         this._settings = null;
     }
@@ -71,19 +92,27 @@ export default class WhisperPttExtension extends Extension {
     _buildPanelIndicator() {
         this._indicator = new PanelMenu.Button(0.0, this.metadata.name, false);
 
-        const box = new St.BoxLayout({style_class: 'whisper-ptt-panel-box'});
+        this._panelBox = new St.BoxLayout({style_class: 'whisper-ptt-panel-box'});
+        this._panelDot = new St.Widget({
+            style_class: 'whisper-ptt-panel-dot',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
         this._panelIcon = new St.Icon({
             icon_name: 'audio-input-microphone-symbolic',
             style_class: 'system-status-icon whisper-ptt-panel-offline',
         });
         this._panelLabel = new St.Label({
             text: '',
+            style_class: 'whisper-ptt-panel-label',
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
         });
-        box.add_child(this._panelIcon);
-        box.add_child(this._panelLabel);
-        this._indicator.add_child(box);
+
+        this._panelBox.add_child(this._panelDot);
+        this._panelBox.add_child(this._panelIcon);
+        this._panelBox.add_child(this._panelLabel);
+        this._indicator.add_child(this._panelBox);
 
         this._statusItem = new PopupMenu.PopupMenuItem(_('Daemon offline — start whisper-ptt.service'), {
             reactive: false,
@@ -94,6 +123,17 @@ export default class WhisperPttExtension extends Extension {
         this._toggleItem = new PopupMenu.PopupMenuItem(_('Start Listening'));
         this._toggleItem.connect('activate', () => this._toggleListening());
         this._indicator.menu.addMenuItem(this._toggleItem);
+
+        this._translateSwitch = new PopupMenu.PopupSwitchMenuItem(
+            _('Translate to English'),
+            this._settings.get_string('task') === 'translate'
+        );
+        this._translateSwitch.connect('toggled', (_item, active) => {
+            this._settings?.set_string('task', active ? 'translate' : 'transcribe');
+        });
+        this._indicator.menu.addMenuItem(this._translateSwitch);
+
+        this._buildSubmenus();
 
         const autoPasteItem = new PopupMenu.PopupSwitchMenuItem(
             _('Auto-paste on release'),
@@ -111,11 +151,49 @@ export default class WhisperPttExtension extends Extension {
 
         this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
-        const prefsItem = new PopupMenu.PopupMenuItem(_('Preferences'));
+        const prefsItem = new PopupMenu.PopupMenuItem(_('Preferences…'));
         prefsItem.connect('activate', () => this.openPreferences());
         this._indicator.menu.addMenuItem(prefsItem);
 
         Main.panel.addToStatusArea(this.uuid, this._indicator);
+        this._syncMenuOrnaments();
+    }
+
+    _buildSubmenus() {
+        const langMenu = new PopupMenu.PopupSubMenuMenuItem(_('Spoken Language'));
+        for (const opt of LANGUAGE_OPTIONS) {
+            const item = new PopupMenu.PopupMenuItem(opt.label);
+            item.connect('activate', () => this._settings?.set_string('language', opt.id));
+            langMenu.menu.addMenuItem(item);
+            this._languageItems.set(opt.id, item);
+        }
+        this._indicator.menu.addMenuItem(langMenu);
+
+        const modelMenu = new PopupMenu.PopupSubMenuMenuItem(_('Whisper Model'));
+        for (const opt of MODEL_OPTIONS) {
+            const item = new PopupMenu.PopupMenuItem(opt.label);
+            item.connect('activate', () => this._settings?.set_string('model-size', opt.id));
+            modelMenu.menu.addMenuItem(item);
+            this._modelItems.set(opt.id, item);
+        }
+        this._indicator.menu.addMenuItem(modelMenu);
+    }
+
+    _syncMenuOrnaments() {
+        if (!this._settings)
+            return;
+
+        const lang = this._settings.get_string('language');
+        for (const [id, item] of this._languageItems)
+            item.setOrnament(id === lang ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+
+        const model = this._settings.get_string('model-size');
+        for (const [id, item] of this._modelItems)
+            item.setOrnament(id === model ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+
+        const isTranslate = this._settings.get_string('task') === 'translate';
+        if (this._translateSwitch && this._translateSwitch.state !== isTranslate)
+            this._translateSwitch.setToggleState(isTranslate);
     }
 
     _buildOsdPill() {
@@ -124,20 +202,46 @@ export default class WhisperPttExtension extends Extension {
             visible: false,
             reactive: false,
             can_focus: false,
+            opacity: 0,
+        });
+
+        this._osdDot = new St.Widget({
+            style_class: 'whisper-ptt-pill-dot',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
         });
 
         this._osdIcon = new St.Icon({
             icon_name: 'audio-input-microphone-symbolic',
             style_class: 'whisper-ptt-pill-icon',
         });
+
+        this._eqBox = new St.BoxLayout({
+            style_class: 'whisper-ptt-eq-box',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        this._eqBars = [];
+        for (let i = 0; i < 4; i++) {
+            const bar = new St.Widget({
+                style_class: 'whisper-ptt-eq-bar',
+                height: 8,
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            this._eqBars.push(bar);
+            this._eqBox.add_child(bar);
+        }
+
         this._osdLabel = new St.Label({
             text: '',
             style_class: 'whisper-ptt-pill-label',
             y_align: Clutter.ActorAlign.CENTER,
         });
 
+        this._osd.add_child(this._osdDot);
         this._osd.add_child(this._osdIcon);
         this._osd.add_child(this._osdLabel);
+        this._osd.add_child(this._eqBox);
 
         Main.layoutManager.addChrome(this._osd, {
             affectsInputRegion: false,
@@ -147,7 +251,8 @@ export default class WhisperPttExtension extends Extension {
 
     _connectSettings() {
         this._settingsChangedId = this._settings.connect('changed', (_settings, key) => {
-            if (key === 'hotkey' || key === 'model-size' || key === 'language')
+            this._syncMenuOrnaments();
+            if (key === 'hotkey' || key === 'model-size' || key === 'language' || key === 'task')
                 this._pushConfigToDaemon();
             if (this._daemonPresent && this._state === 'idle')
                 this._updateStatusDisplay('idle', '');
@@ -253,10 +358,11 @@ export default class WhisperPttExtension extends Extension {
         const model = this._settings.get_string('model-size');
         const hotkey = this._settings.get_string('hotkey');
         const language = this._settings.get_string('language');
+        const task = this._settings.get_string('task');
 
         this._callDaemon(
             'SetConfig',
-            new GLib.Variant('(sss)', [model, hotkey, language])
+            new GLib.Variant('(ssss)', [model, hotkey, language, task])
         );
     }
 
@@ -277,41 +383,56 @@ export default class WhisperPttExtension extends Extension {
     }
 
     _updateStatusDisplay(state, detail) {
-        if (!this._panelIcon || !this._statusItem)
+        if (!this._panelIcon || !this._statusItem || !this._settings)
             return;
 
         const hotkey = hotkeyLabel(this._settings.get_string('hotkey'));
         const model = this._settings.get_string('model-size');
+        const lang = languageShortLabel(this._settings.get_string('language'));
+        const isTranslate = this._settings.get_string('task') === 'translate' && !model.endsWith('.en');
+        const modeTag = isTranslate ? `${lang} → EN` : lang;
 
         this._panelIcon.remove_style_class_name('whisper-ptt-panel-listening');
         this._panelIcon.remove_style_class_name('whisper-ptt-panel-transcribing');
         this._panelIcon.remove_style_class_name('whisper-ptt-panel-offline');
+        this._panelBox.remove_style_class_name('whisper-ptt-panel-active-listening');
+        this._panelBox.remove_style_class_name('whisper-ptt-panel-active-transcribing');
+        this._panelDot.visible = false;
 
         if (state === 'listening') {
             this._panelIcon.add_style_class_name('whisper-ptt-panel-listening');
+            this._panelBox.add_style_class_name('whisper-ptt-panel-active-listening');
+            this._panelDot.visible = true;
             this._panelLabel.text = _('Listening');
             this._panelLabel.visible = true;
-            this._statusItem.label.text = _('Listening… (release key to transcribe)');
+            this._statusItem.label.text = _(`Listening (${modeTag})… release ${hotkey}`);
             this._toggleItem.label.text = _('Stop Listening');
-            this._showOsd('listening', _('Listening…'));
+            this._showOsd('listening', _(`Listening (${modeTag})…`));
         } else if (state === 'transcribing') {
             this._panelIcon.add_style_class_name('whisper-ptt-panel-transcribing');
-            this._panelLabel.text = _('Transcribing');
+            this._panelBox.add_style_class_name('whisper-ptt-panel-active-transcribing');
+            this._panelLabel.text = isTranslate ? _('Translating…') : _('Transcribing…');
             this._panelLabel.visible = true;
-            this._statusItem.label.text = _('Transcribing with faster-whisper…');
-            this._toggleItem.label.text = _('Transcribing…');
-            this._showOsd('transcribing', _('Transcribing…'));
+            this._statusItem.label.text = isTranslate
+                ? _('Translating to English…')
+                : _('Transcribing with faster-whisper…');
+            this._toggleItem.label.text = _('Working…');
+            this._showOsd(
+                'transcribing',
+                isTranslate ? _('Translating to English…') : _('Transcribing…')
+            );
         } else if (state === 'loading') {
-            this._panelLabel.text = _('Loading');
+            this._panelLabel.text = _('Loading…');
             this._panelLabel.visible = true;
             this._statusItem.label.text = _(`Loading ${model}…`);
             this._toggleItem.label.text = _('Loading model…');
             this._showOsd('transcribing', _(`Loading ${model}…`));
         } else if (state === 'idle') {
             this._panelLabel.visible = false;
-            this._statusItem.label.text = _(`Ready (${model}) · Hold ${hotkey}`);
+            this._statusItem.label.text = _(`Ready · ${model} · ${modeTag} · Hold ${hotkey}`);
             this._toggleItem.label.text = _('Start Listening');
-            this._hideOsd();
+            if (!this._osdHideId)
+                this._hideOsd();
         } else if (state === 'error') {
             this._panelLabel.visible = false;
             this._statusItem.label.text = _(`Error: ${detail || 'Check logs'}`);
@@ -331,6 +452,8 @@ export default class WhisperPttExtension extends Extension {
             return;
 
         this._cancelOsdHideTimeout();
+        this._osd.remove_all_transitions();
+
         this._osd.remove_style_class_name('whisper-ptt-pill-listening');
         this._osd.remove_style_class_name('whisper-ptt-pill-transcribing');
         this._osd.remove_style_class_name('whisper-ptt-pill-ready');
@@ -344,14 +467,88 @@ export default class WhisperPttExtension extends Extension {
         this._osd.add_style_class_name(`whisper-ptt-pill-${mode}`);
         this._osdIcon.add_style_class_name(`whisper-ptt-pill-icon-${mode}`);
         this._osdLabel.text = text;
-        this._osd.visible = true;
 
-        const monitor = Main.layoutManager.primaryMonitor;
-        if (monitor) {
-            const x = Math.round(monitor.x + (monitor.width - this._osd.width) / 2);
-            const y = Math.round(monitor.y + monitor.height - this._osd.height - OSD_BOTTOM_OFFSET_PX);
-            this._osd.set_position(x, y);
+        if (mode === 'listening') {
+            this._osdDot.visible = true;
+            this._eqBox.visible = true;
+            this._startListeningAnimation();
+        } else {
+            this._stopListeningAnimation();
+            this._osdDot.visible = false;
+            this._eqBox.visible = false;
         }
+
+        const wasHidden = !this._osd.visible;
+        this._osd.visible = true;
+        this._positionOsd();
+
+        if (wasHidden) {
+            this._osd.opacity = 0;
+            this._osd.translation_y = 14;
+        }
+        this._osd.ease({
+            opacity: 255,
+            translation_y: 0,
+            duration: OSD_ENTER_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+    }
+
+    _positionOsd() {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor || !this._osd)
+            return;
+
+        const x = Math.round(monitor.x + (monitor.width - this._osd.width) / 2);
+        const y = Math.round(monitor.y + monitor.height - this._osd.height - OSD_BOTTOM_OFFSET_PX);
+        this._osd.set_position(x, y);
+    }
+
+    _startListeningAnimation() {
+        if (this._eqTimerId)
+            return;
+
+        this._eqTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, EQ_TICK_MS, () => {
+            if (!this._osd || this._state !== 'listening') {
+                this._eqTimerId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            const pattern = EQ_BAR_PATTERNS[this._eqStep % EQ_BAR_PATTERNS.length];
+            for (let i = 0; i < this._eqBars.length; i++) {
+                this._eqBars[i].ease({
+                    height: pattern[i],
+                    duration: EQ_TICK_MS - 20,
+                    mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD,
+                });
+            }
+            if (this._osdDot) {
+                this._osdDot.ease({
+                    opacity: this._eqStep % 2 === 0 ? 110 : 255,
+                    duration: EQ_TICK_MS,
+                    mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD,
+                });
+            }
+            if (this._panelDot)
+                this._panelDot.opacity = this._eqStep % 2 === 0 ? 120 : 255;
+
+            this._eqStep++;
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _stopListeningAnimation() {
+        if (this._eqTimerId) {
+            GLib.source_remove(this._eqTimerId);
+            this._eqTimerId = 0;
+        }
+        if (this._osdDot) {
+            this._osdDot.remove_all_transitions();
+            this._osdDot.opacity = 255;
+        }
+        if (this._panelDot)
+            this._panelDot.opacity = 255;
+        for (const bar of this._eqBars ?? [])
+            bar.remove_all_transitions();
     }
 
     _showTransientOsd(mode, text) {
@@ -364,9 +561,24 @@ export default class WhisperPttExtension extends Extension {
     }
 
     _hideOsd() {
+        this._stopListeningAnimation();
         this._cancelOsdHideTimeout();
-        if (this._osd)
-            this._osd.visible = false;
+        if (!this._osd || !this._osd.visible)
+            return;
+
+        this._osd.remove_all_transitions();
+        this._osd.ease({
+            opacity: 0,
+            translation_y: 8,
+            duration: OSD_EXIT_MS,
+            mode: Clutter.AnimationMode.EASE_IN_QUAD,
+            onComplete: () => {
+                if (this._osd) {
+                    this._osd.visible = false;
+                    this._osd.translation_y = 0;
+                }
+            },
+        });
     }
 
     _cancelOsdHideTimeout() {
@@ -387,7 +599,7 @@ export default class WhisperPttExtension extends Extension {
         St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, cleaned);
 
         if (!this._settings?.get_boolean('auto-paste')) {
-            this._showTransientOsd('ready', _('Copied to clipboard'));
+            this._showTransientOsd('ready', _('✓ Copied to clipboard'));
             return;
         }
 
@@ -396,10 +608,10 @@ export default class WhisperPttExtension extends Extension {
             if (this._settings?.get_boolean('auto-submit')) {
                 this._scheduleTimeout(SUBMIT_DELAY_MS, () => {
                     this._sendKeyCombo([Clutter.KEY_Return]);
-                    this._showTransientOsd('ready', _('Submitted'));
+                    this._showTransientOsd('ready', _('✓ Submitted'));
                 });
             } else {
-                this._showTransientOsd('ready', _('Pasted'));
+                this._showTransientOsd('ready', _('✓ Pasted'));
             }
         });
     }

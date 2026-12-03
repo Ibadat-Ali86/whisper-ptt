@@ -75,6 +75,7 @@ async def run_daemon(config_path: Path | None, prewarm: bool) -> None:
     transcriber = WhisperTranscriber(
         model_size=config.model_size,
         language=config.language,
+        task=config.task,
         cpu_threads=config.cpu_threads,
     )
     controller = WhisperPttController(

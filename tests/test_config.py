@@ -17,9 +17,10 @@ from whisper_ptt.config import (
 
 def test_validate_config_defaults() -> None:
     cfg = validate_config({})
-    assert cfg.model_size == "base.en"
+    assert cfg.model_size == "small"
     assert cfg.hotkey == "KEY_RIGHTALT"
-    assert cfg.language == "en"
+    assert cfg.language == "auto"
+    assert cfg.task == "translate"
 
 
 @pytest.mark.parametrize(
@@ -28,6 +29,7 @@ def test_validate_config_defaults() -> None:
         ("model_size", "large-v3-malicious"),
         ("hotkey", "KEY_A; rm -rf /"),
         ("language", "xx"),
+        ("task", "summarize"),
         ("cpu_threads", 0),
         ("cpu_threads", 99),
         ("cpu_threads", True),
@@ -43,7 +45,13 @@ def test_validate_config_rejects_invalid_values(field: str, bad_value: object) -
 
 def test_save_and_load_config_roundtrip(tmp_path: Path) -> None:
     path = tmp_path / "config.json"
-    cfg = DaemonConfig(model_size="tiny.en", hotkey="KEY_F9", language="auto", cpu_threads=2)
+    cfg = DaemonConfig(
+        model_size="tiny.en",
+        hotkey="KEY_F9",
+        language="ur",
+        task="translate",
+        cpu_threads=2,
+    )
     save_config(cfg, path)
     loaded = load_config(path)
     assert loaded == cfg

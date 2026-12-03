@@ -9,9 +9,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-DEFAULT_MODEL_SIZE = "base.en"
+DEFAULT_MODEL_SIZE = "small"
 DEFAULT_HOTKEY = "KEY_RIGHTALT"
-DEFAULT_LANGUAGE = "en"
+DEFAULT_LANGUAGE = "auto"
+DEFAULT_TASK = "translate"
 DEFAULT_CPU_THREADS = 4
 DEFAULT_MAX_RECORDING_SECONDS = 120.0
 DEFAULT_MIN_RECORDING_SECONDS = 0.25
@@ -48,7 +49,8 @@ ALLOWED_HOTKEYS: frozenset[str] = frozenset(
     }
 )
 
-ALLOWED_LANGUAGES: frozenset[str] = frozenset({"en", "auto"})
+ALLOWED_LANGUAGES: frozenset[str] = frozenset({"en", "ur", "hi", "auto"})
+ALLOWED_TASKS: frozenset[str] = frozenset({"transcribe", "translate"})
 
 
 class ConfigError(ValueError):
@@ -62,6 +64,7 @@ class DaemonConfig:
     model_size: str = DEFAULT_MODEL_SIZE
     hotkey: str = DEFAULT_HOTKEY
     language: str = DEFAULT_LANGUAGE
+    task: str = DEFAULT_TASK
     cpu_threads: int = DEFAULT_CPU_THREADS
     max_recording_seconds: float = DEFAULT_MAX_RECORDING_SECONDS
     min_recording_seconds: float = DEFAULT_MIN_RECORDING_SECONDS
@@ -87,6 +90,10 @@ def validate_config(raw: dict[str, Any]) -> DaemonConfig:
     language = raw.get("language", DEFAULT_LANGUAGE)
     if not isinstance(language, str) or language not in ALLOWED_LANGUAGES:
         raise ConfigError(f"Unsupported language: {language!r}")
+
+    task = raw.get("task", DEFAULT_TASK)
+    if not isinstance(task, str) or task not in ALLOWED_TASKS:
+        raise ConfigError(f"Unsupported task: {task!r}")
 
     cpu_threads = raw.get("cpu_threads", DEFAULT_CPU_THREADS)
     if (
@@ -116,6 +123,7 @@ def validate_config(raw: dict[str, Any]) -> DaemonConfig:
         model_size=model_size,
         hotkey=hotkey,
         language=language,
+        task=task,
         cpu_threads=cpu_threads,
         max_recording_seconds=float(max_sec),
         min_recording_seconds=float(min_sec),

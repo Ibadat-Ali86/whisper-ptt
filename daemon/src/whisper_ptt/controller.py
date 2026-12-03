@@ -140,13 +140,20 @@ class WhisperPttController:
             await self._set_state("idle", "")
             return True
 
-    async def update_config(self, model_size: str, hotkey: str, language: str) -> bool:
-        """Validate, persist, and apply updated model, hotkey, and language."""
+    async def update_config(
+        self,
+        model_size: str,
+        hotkey: str,
+        language: str,
+        task: str = "translate",
+    ) -> bool:
+        """Validate, persist, and apply updated model, hotkey, language, and task."""
         new_cfg = validate_config(
             {
                 "model_size": model_size,
                 "hotkey": hotkey,
                 "language": language,
+                "task": task,
                 "cpu_threads": self._config.cpu_threads,
                 "max_recording_seconds": self._config.max_recording_seconds,
                 "min_recording_seconds": self._config.min_recording_seconds,
@@ -165,6 +172,7 @@ class WhisperPttController:
             reload_needed = await self._transcriber.configure(
                 new_cfg.model_size,
                 new_cfg.language,
+                new_cfg.task,
             )
             self._config = new_cfg
             save_config(new_cfg, self._config_path)

@@ -50,7 +50,8 @@ echo "==> Installing and starting systemd --user service"
 mkdir -p "${SYSTEMD_DIR}"
 cp -f "${REPO_ROOT}/systemd/whisper-ptt.service" "${SYSTEMD_DIR}/whisper-ptt.service"
 systemctl --user daemon-reload
-systemctl --user enable --now whisper-ptt.service
+systemctl --user enable whisper-ptt.service
+systemctl --user restart whisper-ptt.service
 
 echo "==> Enabling GNOME Shell extension"
 if gnome-extensions info "${EXT_UUID}" >/dev/null 2>&1; then

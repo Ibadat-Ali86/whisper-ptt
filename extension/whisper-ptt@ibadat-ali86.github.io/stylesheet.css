@@ -1,26 +1,37 @@
 .whisper-ptt-pill {
-    background-color: rgba(24, 24, 28, 0.94);
+    background-color: rgba(20, 22, 28, 0.94);
     border: 1.5px solid rgba(255, 255, 255, 0.16);
     border-radius: 999px;
-    padding: 10px 18px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    padding: 10px 20px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
     spacing: 10px;
 }
 
 .whisper-ptt-pill-listening {
-    border-color: rgba(239, 68, 68, 0.9);
+    border-color: rgba(239, 68, 68, 0.95);
+    background-color: rgba(32, 18, 22, 0.95);
 }
 
 .whisper-ptt-pill-transcribing {
-    border-color: rgba(59, 130, 246, 0.9);
+    border-color: rgba(59, 130, 246, 0.95);
+    background-color: rgba(18, 25, 38, 0.95);
 }
 
 .whisper-ptt-pill-ready {
-    border-color: rgba(34, 197, 94, 0.9);
+    border-color: rgba(34, 197, 94, 0.95);
+    background-color: rgba(18, 32, 24, 0.95);
 }
 
 .whisper-ptt-pill-error {
-    border-color: rgba(245, 158, 11, 0.9);
+    border-color: rgba(245, 158, 11, 0.95);
+    background-color: rgba(34, 26, 16, 0.95);
+}
+
+.whisper-ptt-pill-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    background-color: #ef4444;
 }
 
 .whisper-ptt-pill-icon {
@@ -29,7 +40,7 @@
 }
 
 .whisper-ptt-pill-icon-listening {
-    color: #ef4444;
+    color: #f87171;
 }
 
 .whisper-ptt-pill-icon-transcribing {
@@ -44,6 +55,17 @@
     color: #fbbf24;
 }
 
+.whisper-ptt-eq-box {
+    spacing: 3px;
+    height: 16px;
+}
+
+.whisper-ptt-eq-bar {
+    width: 3px;
+    border-radius: 2px;
+    background-color: #f87171;
+}
+
 .whisper-ptt-pill-label {
     color: #f8fafc;
     font-size: 13px;
@@ -52,10 +74,34 @@
 
 .whisper-ptt-panel-box {
     spacing: 6px;
+    padding: 2px 6px;
+    border-radius: 999px;
+}
+
+.whisper-ptt-panel-active-listening {
+    background-color: rgba(239, 68, 68, 0.22);
+    border: 1px solid rgba(239, 68, 68, 0.55);
+}
+
+.whisper-ptt-panel-active-transcribing {
+    background-color: rgba(59, 130, 246, 0.22);
+    border: 1px solid rgba(59, 130, 246, 0.55);
+}
+
+.whisper-ptt-panel-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background-color: #ef4444;
+}
+
+.whisper-ptt-panel-label {
+    font-size: 12px;
+    font-weight: 600;
 }
 
 .whisper-ptt-panel-listening {
-    color: #ef4444;
+    color: #f87171;
 }
 
 .whisper-ptt-panel-transcribing {
@@ -63,5 +109,5 @@
 }
 
 .whisper-ptt-panel-offline {
-    opacity: 0.55;
+    opacity: 0.5;
 }

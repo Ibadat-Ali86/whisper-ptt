@@ -15,19 +15,26 @@ export const HOTKEY_OPTIONS = [
 ];
 
 export const MODEL_OPTIONS = [
-    {id: 'tiny.en', label: 'tiny.en (Fastest, English-only)'},
-    {id: 'base.en', label: 'base.en (Balanced, English-only)'},
-    {id: 'small.en', label: 'small.en (Accurate, English-only)'},
-    {id: 'tiny', label: 'tiny (Fastest, Multilingual)'},
-    {id: 'base', label: 'base (Balanced, Multilingual)'},
-    {id: 'small', label: 'small (Accurate, Multilingual)'},
-    {id: 'medium.en', label: 'medium.en (High accuracy, slower on CPU)'},
-    {id: 'medium', label: 'medium (High accuracy, Multilingual)'},
+    {id: 'small', label: 'small (Multilingual · Best CPU Balance)'},
+    {id: 'medium', label: 'medium (Multilingual · High Accuracy)'},
+    {id: 'base', label: 'base (Multilingual · Fast)'},
+    {id: 'tiny', label: 'tiny (Multilingual · Fastest)'},
+    {id: 'base.en', label: 'base.en (English-only · Balanced)'},
+    {id: 'tiny.en', label: 'tiny.en (English-only · Fastest)'},
+    {id: 'small.en', label: 'small.en (English-only · Accurate)'},
+    {id: 'medium.en', label: 'medium.en (English-only · Heavy CPU)'},
 ];
 
 export const LANGUAGE_OPTIONS = [
+    {id: 'auto', label: 'Auto-detect (Urdu / Hindi / English)'},
+    {id: 'ur', label: 'Urdu (ur)'},
+    {id: 'hi', label: 'Hindi (hi)'},
     {id: 'en', label: 'English (en)'},
-    {id: 'auto', label: 'Auto-detect'},
+];
+
+export const TASK_OPTIONS = [
+    {id: 'translate', label: 'Translate to English'},
+    {id: 'transcribe', label: 'Transcribe original language'},
 ];
 
 export const TERMINAL_WM_CLASSES = new Set([
@@ -51,4 +58,9 @@ export const TERMINAL_WM_CLASSES = new Set([
 
 export function hotkeyLabel(id) {
     return HOTKEY_OPTIONS.find(opt => opt.id === id)?.label ?? id;
+}
+
+export function languageShortLabel(id) {
+    const map = {auto: 'Auto', ur: 'Urdu', hi: 'Hindi', en: 'EN'};
+    return map[id] ?? id;
 }

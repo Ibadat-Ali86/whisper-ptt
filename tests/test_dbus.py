@@ -49,12 +49,12 @@ async def test_dbus_interface_rpc_roundtrip(tmp_path: Path) -> None:
         proxy = client_bus.get_proxy_object(bus_name, DBUS_PATH, introspection)
         remote = proxy.get_interface(DBUS_IFACE)
 
-        assert await remote.call_get_status() == ["idle", "base.en", "KEY_RIGHTALT", ""]  # type: ignore[attr-defined]
-        assert await remote.call_set_config("tiny.en", "KEY_F9", "auto") is True  # type: ignore[attr-defined]
+        assert await remote.call_get_status() == ["idle", "small", "KEY_RIGHTALT", ""]  # type: ignore[attr-defined]
+        assert await remote.call_set_config("tiny.en", "KEY_F9", "ur", "translate") is True  # type: ignore[attr-defined]
         assert await remote.call_get_status() == ["idle", "tiny.en", "KEY_F9", ""]  # type: ignore[attr-defined]
 
         with pytest.raises(DBusError):
-            await remote.call_set_config("bad-model", "KEY_F9", "en")  # type: ignore[attr-defined]
+            await remote.call_set_config("bad-model", "KEY_F9", "en", "translate")  # type: ignore[attr-defined]
     finally:
         client_bus.disconnect()
         server_bus.disconnect()

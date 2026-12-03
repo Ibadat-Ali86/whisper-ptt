@@ -62,10 +62,11 @@ class WhisperPttDBusInterface(ServiceInterface):
         model_size: "s",
         hotkey: "s",
         language: "s",
+        task: "s",
     ) -> "b":
-        """Validate and apply model, hotkey, and language configuration."""
+        """Validate and apply model, hotkey, language, and task configuration."""
         try:
-            return await self._controller.update_config(model_size, hotkey, language)
+            return await self._controller.update_config(model_size, hotkey, language, task)
         except ConfigError as exc:
             raise DBusError(ErrorType.INVALID_ARGS, str(exc)) from exc
 
