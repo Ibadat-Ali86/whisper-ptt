@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system packages for GNOME schema and JS checks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglib2.0-dev-bin nodejs
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Set up Python 3.12 and sync dependencies
+        run: uv sync --group dev
+
+      - name: Run unit and D-Bus contract tests
+        run: uv run pytest -v
+
+      - name: Run Ruff linter
+        run: uv run ruff check daemon tests
+
+      - name: Run Mypy strict type checker
+        run: uv run mypy daemon/src
+
+      - name: Validate GNOME GSettings schema and extension JS syntax
+        run: |
+          glib-compile-schemas --strict extension/whisper-ptt@ibadat-ali86.github.io/schemas/
+          node --check extension/whisper-ptt@ibadat-ali86.github.io/constants.js
+          node --check extension/whisper-ptt@ibadat-ali86.github.io/extension.js
+          node --check extension/whisper-ptt@ibadat-ali86.github.io/prefs.js
